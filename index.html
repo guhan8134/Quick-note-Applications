@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Notes</title>
+<style>
+  :root { --bg:#f7f6f3; --surface:#fff; --text:#1d2a33; --muted:#66727c; --line:#d9dde0; --accent:#1f5f7a; --error:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14191d; --surface:#1d242a; --text:#e6ebee; --muted:#93a0a9; --line:#2f3a42; --accent:#6bb7d4; --error:#f2918a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 Georgia, "Times New Roman", serif; }
+  main { max-width: 38rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.75rem; margin: 0 0 1.25rem; }
+  textarea { width:100%; min-height:6rem; padding:.75rem; font:inherit; color:inherit; background:var(--surface); border:1px solid var(--line); border-radius:4px; resize:vertical; }
+  textarea:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .row { display:flex; align-items:center; gap:1rem; margin-top:.75rem; }
+  button { font:inherit; padding:.5rem 1.25rem; color:#fff; background:var(--accent); border:0; border-radius:4px; cursor:pointer; }
+  @media (prefers-color-scheme: dark) { button { color:#10171b; } }
+  button:disabled { opacity:.6; cursor:default; }
+  #error { color:var(--error); margin:0; }
+  ul { list-style:none; margin:2rem 0 0; padding:0; }
+  li { padding:1rem 0; border-top:1px solid var(--line); }
+  li p { margin:0 0 .25rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+  time, #empty { color:var(--muted); font-size:.875rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quick Notes</h1>
+  <textarea id="text" placeholder="Write a note" aria-label="Note text"></textarea>
+  <div class="row">
+    <button id="save" type="button">Save note</button>
+    <p id="error" role="alert"></p>
+  </div>
+  <ul id="list"></ul>
+  <p id="empty" hidden>No notes yet. Write one above and save it.</p>
+</main>
+<script>
+const textEl = document.getElementById("text");
+const saveBtn = document.getElementById("save");
+const errorEl = document.getElementById("error");
+const listEl = document.getElementById("list");
+const emptyEl = document.getElementById("empty");
+
+function renderNote(note) {
+  const li = document.createElement("li");
+  const p = document.createElement("p");
+  p.textContent = note.text;           // textContent keeps user input from running as HTML
+  const t = document.createElement("time");
+  t.dateTime = note.created_at;
+  t.textContent = new Date(note.created_at).toLocaleString();
+  li.append(p, t);
+  return li;
+}
+
+function render(notes) {
+  listEl.replaceChildren(...notes.map(renderNote));
+  emptyEl.hidden = notes.length > 0;
+}
+
+async function loadNotes() {
+  try {
+    const res = await fetch("/notes");
+    if (!res.ok) throw new Error();
+    render(await res.json());
+  } catch {
+    errorEl.textContent = "Couldn't load notes. Refresh the page to try again.";
+  }
+}
+
+async function saveNote() {
+  errorEl.textContent = "";
+  if (!textEl.value.trim()) {
+    errorEl.textContent = "Write something before saving.";
+    return;
+  }
+  saveBtn.disabled = true;
+  try {
+    const res = await fetch("/notes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: textEl.value }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      errorEl.textContent = data.error || "Couldn't save the note.";
+      return;
+    }
+    textEl.value = "";
+    await loadNotes();
+    textEl.focus();
+  } catch {
+    errorEl.textContent = "Couldn't reach the server. Check that it's running.";
+  } finally {
+    saveBtn.disabled = false;
+  }
+}
+
+saveBtn.addEventListener("click", saveNote);
+textEl.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") saveNote();
+});
+loadNotes();
+</script>
+</body>
+</html>
